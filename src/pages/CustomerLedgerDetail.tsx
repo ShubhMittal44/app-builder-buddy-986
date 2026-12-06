@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { ArrowLeft, Plus, Download, FileText, Pencil, Trash2, Lock, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -24,7 +24,7 @@ import { LoadingSpinner } from "@/components/LoadingStates";
 import { MobileBottomNav } from "@/components/MobileBottomNav";
 import { useCustomerDetail, LedgerEntry, EntryType, signedAmount } from "@/hooks/useCustomerLedger";
 import { exportCustomerStatement } from "@/utils/exportCustomerLedgerCSV";
-import { printCustomerStatement } from "@/utils/customerStatementPdf";
+import { downloadCustomerStatement } from "@/utils/customerStatementPdf";
 import { useLedgerSalespersons } from "@/hooks/useLedgerSalespersons";
 import { SalespersonSelect } from "@/components/ledger/SalespersonSelect";
 import { salespersonName } from "@/utils/ledgerSalespersons";
@@ -37,6 +37,8 @@ type FormMode = "Sale" | "Amount Received" | "OpeningAdjustment";
 
 const CustomerLedgerDetail = () => {
   const { id } = useParams<{ id: string }>();
+  const location = useLocation();
+  const listPath = (location.state as { from?: string } | null)?.from ?? "/admin/customer-ledger";
   const { isAdmin, can } = useAuth();
   const canAdd = can('customer_ledger', 'add');
   const canEdit = can('customer_ledger', 'edit');
@@ -147,7 +149,7 @@ const CustomerLedgerDetail = () => {
   if (!customer) return (
     <div className="min-h-screen flex flex-col items-center justify-center gap-4">
       <p className="text-muted-foreground">Customer not found.</p>
-      <Button asChild><Link to="/admin/customer-ledger">Back to Ledger</Link></Button>
+      <Button asChild><Link to={listPath}>Back to Ledger</Link></Button>
     </div>
   );
 
@@ -157,7 +159,7 @@ const CustomerLedgerDetail = () => {
     <div className="min-h-screen bg-background pb-20 md:pb-0">
       <header className="border-b bg-card sticky top-0 z-40">
         <div className="container mx-auto px-4 py-3 flex items-center gap-2">
-          <Button variant="ghost" size="icon" asChild><Link to="/admin/customer-ledger"><ArrowLeft className="w-5 h-5" /></Link></Button>
+          <Button variant="ghost" size="icon" asChild><Link to={listPath} aria-label="Back to Customer Ledger"><ArrowLeft className="w-5 h-5" /></Link></Button>
           <h1 className="text-lg md:text-xl font-bold text-primary truncate">{customer.customer_name}</h1>
         </div>
       </header>
@@ -193,7 +195,7 @@ const CustomerLedgerDetail = () => {
           {canAdd && <Button variant="secondary" onClick={() => openForm("Amount Received")}><Plus className="w-4 h-4 mr-1" />Add Amount Received</Button>}
           {canAdd && <Button variant="secondary" onClick={() => openForm("OpeningAdjustment")}><Plus className="w-4 h-4 mr-1" />Opening / Adjustment</Button>}
           <Button variant="outline" onClick={() => exportCustomerStatement(customer, filtered.map(f => f.entry), orderNumbers)}><Download className="w-4 h-4 mr-1" />CSV</Button>
-          <Button variant="outline" onClick={() => printCustomerStatement(customer, filtered.map(f => f.entry), orderNumbers, { from: fromDate, to: toDate })}><FileText className="w-4 h-4 mr-1" />PDF Statement</Button>
+          <Button variant="outline" onClick={() => downloadCustomerStatement(customer, filtered.map(f => f.entry), orderNumbers, { from: fromDate, to: toDate })}><FileText className="w-4 h-4 mr-1" />Download PDF Statement</Button>
         </div>
 
         {/* Filters */}

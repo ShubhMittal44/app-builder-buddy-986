@@ -24,8 +24,9 @@ function downloadCsv(csv: string, filename: string) {
 const dateStr = () => new Date().toISOString().split('T')[0];
 const safe = (s: string) => s.replace(/[^a-z0-9]+/gi, '_').toLowerCase();
 
-export function buildCustomerListCsv(customers: Customer[], totalsByCustomer: Record<string, CustomerTotals>, salespersons: LedgerSalesperson[] = []) {
-  const headers = ['Customer Name', 'Salesperson', 'Phone', 'City', 'Total Sale', 'Total Received', 'Current Balance', 'Status'];
+export function buildCustomerListCsv(customers: Customer[], totalsByCustomer: Record<string, CustomerTotals>, salespersons: LedgerSalesperson[] = [], range?: { fromDate: string; toDate: string }) {
+  const balanceHeading = range?.toDate ? `Balance as of ${range.toDate}` : 'Current Balance';
+  const headers = ['Customer Name', 'Salesperson', 'Phone', 'City', 'Total Sale', 'Total Received', balanceHeading, 'Status'];
   const rows = customers.map(c => {
     const t = totalsByCustomer[c.id] ?? { totalSale: 0, totalReceived: 0, balance: 0 };
     const status = t.balance > 0 ? 'Pending' : t.balance < 0 ? 'Advance/Extra' : 'Settled';
@@ -34,8 +35,9 @@ export function buildCustomerListCsv(customers: Customer[], totalsByCustomer: Re
   return [headers.join(','), ...rows].join('\n');
 }
 
-export function exportCustomerList(customers: Customer[], totalsByCustomer: Record<string, CustomerTotals>, salespersons: LedgerSalesperson[] = [], filterName = 'All') {
-  downloadCsv(buildCustomerListCsv(customers, totalsByCustomer, salespersons), `Customer_Ledger_${safe(filterName)}_${dateStr()}.csv`);
+export function exportCustomerList(customers: Customer[], totalsByCustomer: Record<string, CustomerTotals>, salespersons: LedgerSalesperson[] = [], filterName = 'All', range?: { fromDate: string; toDate: string }) {
+  const dateSuffix = range && (range.fromDate || range.toDate) ? `_${range.fromDate || 'beginning'}_to_${range.toDate || 'current'}` : '';
+  downloadCsv(buildCustomerListCsv(customers, totalsByCustomer, salespersons, range), `Customer_Ledger_${safe(filterName)}${dateSuffix}_${dateStr()}.csv`);
 }
 
 // Chronological ledger with running balance

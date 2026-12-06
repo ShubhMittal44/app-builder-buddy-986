@@ -1,4 +1,9 @@
 # Customer Ledger salesperson feature
+- [x] Preserve Customer Ledger list filters, sorting, pagination and scroll across detail navigation.
+- [x] Add inclusive From/To date filtering with consistent all-page customer figures and Admin-only summaries.
+- [x] Add the selected customer's full name to PDF statements and a safe customer-specific filename.
+- [x] Run 27 ledger tests; verify Back/refresh/page restoration, Staff visibility, anonymous 401 and real multipage PDF downloads with representative browser records.
+- [ ] Live signed-in Customer Ledger verification remains blocked by the external Supabase connection; browser UI checks used mocked representative records.
 - [x] Add independent Income & Expenses tables, validation, audit, permission rules and Admin-only filtered summary.
 - [x] Add payment-date persistence, entry/category management, filters, pagination, exports and navigation.
 - [x] Run 28 rule/regression tests; confirm unsigned API exposes no records and desktop/tablet/mobile direct access redirects to login.

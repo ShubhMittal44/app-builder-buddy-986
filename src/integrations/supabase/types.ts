@@ -1171,10 +1171,12 @@ export type Database = {
       _inv_norm: { Args: { v: string }; Returns: string }
       _inv_required_perms: { Args: { ops: Json }; Returns: string[] }
       _inv_resolve: { Args: { refs: Json; vals: Json }; Returns: Json }
-      admin_customer_ledger_summary: {
-        Args: { customer_ids: string[] }
-        Returns: Json
-      }
+      admin_customer_ledger_summary:
+        | { Args: { customer_ids: string[] }; Returns: Json }
+        | {
+            Args: { customer_ids: string[]; from_date: string; to_date: string }
+            Returns: Json
+          }
       admin_income_expense_summary: {
         Args: {
           category_ids?: string[]

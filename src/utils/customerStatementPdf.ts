@@ -1,87 +1,104 @@
+import { jsPDF } from 'jspdf';
+import autoTable from 'jspdf-autotable';
 import type { Customer, LedgerEntry } from '@/hooks/useCustomerLedger';
 import { signedAmount } from '@/hooks/useCustomerLedger';
+import { customerStatementFilename } from '@/utils/customerStatementFilename';
 
-const fmt = (n: number) => '₹' + Math.abs(n).toLocaleString('en-IN');
-const esc = (s: string | null | undefined) =>
-  String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br/>');
+const fmt = (n: number) => `Rs. ${Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const balanceLabel = (balance: number) => balance === 0
+  ? 'Settled'
+  : `${fmt(balance)} ${balance > 0 ? 'Pending' : 'Advance'}`;
 
-export function printCustomerStatement(
+export function downloadCustomerStatement(
   customer: Customer,
   entries: LedgerEntry[],
   orderNumbers: Record<string, number>,
   range?: { from?: string; to?: string },
 ) {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const margin = 14;
+  const contentWidth = pageWidth - margin * 2;
+  const customerLines = doc.splitTextToSize(`Customer: ${customer.customer_name}`, contentWidth);
+  const hasRange = Boolean(range?.from || range?.to);
+  const headerHeight = 38 + customerLines.length * 6 + (hasRange ? 6 : 0);
+
+  const drawHeader = () => {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(17);
+    doc.setTextColor(30, 64, 175);
+    doc.text('Rama Glass House', margin, 16);
+    doc.setFontSize(13);
+    doc.setTextColor(15, 23, 42);
+    doc.text('Customer Ledger Statement', margin, 24);
+    doc.setFontSize(11);
+    doc.text(customerLines, margin, 32);
+    let y = 32 + customerLines.length * 6;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.setTextColor(71, 85, 105);
+    if (hasRange) {
+      doc.text(`Statement period: ${range?.from || 'Beginning'} to ${range?.to || 'Today'}`, margin, y);
+      y += 6;
+    }
+    const contact = [customer.phone ? `Phone: ${customer.phone}` : '', customer.city ? `City: ${customer.city}` : '']
+      .filter(Boolean).join('  |  ');
+    if (contact) doc.text(doc.splitTextToSize(contact, contentWidth), margin, y);
+    doc.setFontSize(8);
+    doc.text(`Generated: ${new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}`, pageWidth - margin, 16, { align: 'right' });
+  };
+
   const sorted = [...entries].sort((a, b) =>
     a.entry_date === b.entry_date ? a.created_at.localeCompare(b.created_at) : a.entry_date.localeCompare(b.entry_date)
   );
-
   let running = 0;
-  const rows = sorted.map(e => {
-    running += signedAmount(e);
-    const sale = e.entry_type === 'Amount Received' ? '' : fmt(Number(e.amount));
-    const recv = e.entry_type === 'Amount Received' ? fmt(Number(e.amount)) : '';
-    const orderLabel = e.order_id ? ` (Order #${orderNumbers[e.order_id] ?? ''})` : '';
-    const bal = running === 0 ? 'Settled' : running > 0 ? `${fmt(running)} Pending` : `${fmt(running)} Adv`;
-    return `<tr>
-      <td>${esc(e.entry_date)}</td>
-      <td>${esc(e.entry_type)}</td>
-      <td>${esc(e.notes)}${orderLabel}</td>
-      <td class="num">${sale}</td>
-      <td class="num">${recv}</td>
-      <td class="num">${bal}</td>
-    </tr>`;
-  }).join('');
+  const rows = sorted.map(entry => {
+    running += signedAmount(entry);
+    const orderLabel = entry.order_id ? `\nOrder #${orderNumbers[entry.order_id] ?? ''}` : '';
+    return [
+      entry.entry_date,
+      entry.entry_type,
+      `${entry.notes ?? '—'}${orderLabel}`,
+      entry.entry_type === 'Amount Received' ? '' : fmt(Number(entry.amount)),
+      entry.entry_type === 'Amount Received' ? fmt(Number(entry.amount)) : '',
+      balanceLabel(running),
+    ];
+  });
 
-  const finalBal = running;
-  const finalLabel = finalBal === 0 ? 'Settled' : finalBal > 0 ? `${fmt(finalBal)} Pending` : `${fmt(finalBal)} Advance / Extra Received`;
-  const rangeText = range && (range.from || range.to)
-    ? `<p class="meta">Statement period: ${esc(range.from || '—')} to ${esc(range.to || '—')}</p>` : '';
+  autoTable(doc, {
+    head: [['Date', 'Type', 'Notes', 'Sale', 'Received', 'Balance']],
+    body: rows.length ? rows : [['', '', 'No entries', '', '', '']],
+    startY: headerHeight,
+    margin: { top: headerHeight, right: margin, bottom: 18, left: margin },
+    theme: 'grid',
+    styles: { font: 'helvetica', fontSize: 8.5, cellPadding: 2.5, lineColor: [226, 232, 240], textColor: [15, 23, 42] },
+    headStyles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], fontStyle: 'bold' },
+    columnStyles: {
+      0: { cellWidth: 23 },
+      1: { cellWidth: 28 },
+      2: { cellWidth: 'auto' },
+      3: { halign: 'right', cellWidth: 26 },
+      4: { halign: 'right', cellWidth: 26 },
+      5: { halign: 'right', cellWidth: 32 },
+    },
+    didDrawPage: drawHeader,
+  });
 
-  const html = `<!doctype html><html><head><meta charset="utf-8"/>
-  <title>Statement - ${esc(customer.customer_name)}</title>
-  <style>
-    @page { size: A4; margin: 16mm; }
-    * { box-sizing: border-box; }
-    body { font-family: Arial, Helvetica, sans-serif; color: #0f172a; font-size: 12px; }
-    h1 { font-size: 20px; margin: 0; color: #1e40af; }
-    .sub { color: #64748b; font-size: 12px; margin: 2px 0 16px; }
-    .card { border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 16px; margin-bottom: 16px; }
-    .card h2 { font-size: 14px; margin: 0 0 6px; }
-    .meta { margin: 2px 0; color: #334155; }
-    table { width: 100%; border-collapse: collapse; }
-    th, td { border-bottom: 1px solid #e2e8f0; padding: 7px 8px; text-align: left; vertical-align: top; }
-    th { background: #f1f5f9; font-size: 11px; text-transform: uppercase; letter-spacing: .03em; }
-    td.num, th.num { text-align: right; white-space: nowrap; }
-    tfoot td { font-weight: bold; border-top: 2px solid #1e40af; font-size: 13px; }
-    .final { margin-top: 16px; text-align: right; font-size: 15px; font-weight: bold; }
-  </style></head>
-  <body>
-    <h1>Rama Glass House</h1>
-    <p class="sub">Customer Account Statement</p>
-    <div class="card">
-      <h2>${esc(customer.customer_name)}</h2>
-      ${customer.phone ? `<p class="meta">Phone: ${esc(customer.phone)}</p>` : ''}
-      ${customer.address ? `<p class="meta">Address: ${esc(customer.address)}</p>` : ''}
-      ${customer.city ? `<p class="meta">City: ${esc(customer.city)}</p>` : ''}
-      ${rangeText}
-      <p class="meta">Generated: ${new Date().toLocaleString('en-IN')}</p>
-    </div>
-    <table>
-      <thead>
-        <tr>
-          <th>Date</th><th>Type</th><th>Notes</th>
-          <th class="num">Sale</th><th class="num">Received</th><th class="num">Balance</th>
-        </tr>
-      </thead>
-      <tbody>${rows || '<tr><td colspan="6" style="text-align:center;color:#94a3b8;padding:24px">No entries</td></tr>'}</tbody>
-    </table>
-    <p class="final">Final Balance: ${finalLabel}</p>
-    <script>window.onload = function(){ window.print(); }</script>
-  </body></html>`;
+  const finalY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY;
+  if (finalY > pageHeight - 28) {
+    doc.addPage();
+    drawHeader();
+  }
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11);
+  doc.setTextColor(15, 23, 42);
+  doc.text(
+    `Final Balance: ${balanceLabel(running)}`,
+    pageWidth - margin,
+    finalY > pageHeight - 28 ? headerHeight : finalY + 10,
+    { align: 'right' },
+  );
 
-  const w = window.open('', '_blank');
-  if (!w) return;
-  w.document.open();
-  w.document.write(html);
-  w.document.close();
+  doc.save(customerStatementFilename(customer.customer_name));
 }
