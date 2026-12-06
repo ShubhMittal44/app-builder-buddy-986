@@ -23,6 +23,7 @@ export type Database = {
           notes: string | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           client_name: string
           client_name_norm: string
@@ -56,6 +57,7 @@ export type Database = {
           source: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           amount?: number
           created_at?: string
@@ -114,6 +116,7 @@ export type Database = {
           phone: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           assigned_salesperson_id?: string | null
@@ -160,6 +163,7 @@ export type Database = {
           total_amount: number | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           advance_amount?: number | null
           challan_number: string
@@ -204,6 +208,7 @@ export type Database = {
           unit: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           breadth: number
           comment?: string | null
@@ -244,6 +249,7 @@ export type Database = {
           notes: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           glass_type_name: string
@@ -271,6 +277,7 @@ export type Database = {
           thickness: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           color?: string | null
           company_purchased: string
@@ -306,21 +313,22 @@ export type Database = {
           deleted_at: string
           deleted_by: string | null
           id: string
-          previous_values: Json
+          previous_values: NonNullable<Json>
           transaction_id: string
         }
+        ComputedFields: never
         Insert: {
           deleted_at?: string
           deleted_by?: string | null
           id?: string
-          previous_values: Json
+          previous_values: NonNullable<Json>
           transaction_id: string
         }
         Update: {
           deleted_at?: string
           deleted_by?: string | null
           id?: string
-          previous_values?: Json
+          previous_values?: NonNullable<Json>
           transaction_id?: string
         }
         Relationships: []
@@ -334,6 +342,7 @@ export type Database = {
           type: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -366,6 +375,7 @@ export type Database = {
           updated_at: string
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           amount: number
           category_id: string
@@ -423,6 +433,7 @@ export type Database = {
           stand_id: string | null
           stand_number: string | null
         }
+        ComputedFields: never
         Insert: {
           action_type: string
           change_request_id?: string | null
@@ -506,10 +517,10 @@ export type Database = {
           action_type: string
           affected_stand_id: string | null
           affected_stock_item_id: string | null
-          changes: Json
+          changes: NonNullable<Json>
           created_at: string
           id: string
-          operations: Json
+          operations: NonNullable<Json>
           original_values: Json | null
           rejection_reason: string | null
           request_number: number
@@ -520,15 +531,17 @@ export type Database = {
           status: string
           summary: string
           updated_at: string
+          _inv_apply: undefined | null
         }
+        ComputedFields: "_inv_apply"
         Insert: {
           action_type: string
           affected_stand_id?: string | null
           affected_stock_item_id?: string | null
-          changes?: Json
+          changes?: NonNullable<Json>
           created_at?: string
           id?: string
-          operations: Json
+          operations: NonNullable<Json>
           original_values?: Json | null
           rejection_reason?: string | null
           request_number?: never
@@ -544,10 +557,10 @@ export type Database = {
           action_type?: string
           affected_stand_id?: string | null
           affected_stock_item_id?: string | null
-          changes?: Json
+          changes?: NonNullable<Json>
           created_at?: string
           id?: string
-          operations?: Json
+          operations?: NonNullable<Json>
           original_values?: Json | null
           rejection_reason?: string | null
           request_number?: never
@@ -585,6 +598,7 @@ export type Database = {
           stand_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -626,6 +640,7 @@ export type Database = {
           name: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -666,6 +681,7 @@ export type Database = {
           total_amount: number | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           advance_amount?: number | null
@@ -732,6 +748,7 @@ export type Database = {
           service: string
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           amount: number
           created_at?: string | null
@@ -763,6 +780,7 @@ export type Database = {
           updated_at: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           avatar_url?: string | null
           created_at?: string | null
@@ -797,6 +815,7 @@ export type Database = {
           total_amount: number | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           advance_amount?: number | null
           challan_number: string
@@ -840,6 +859,7 @@ export type Database = {
           staff_type: string | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           active?: boolean | null
           created_at?: string | null
@@ -872,6 +892,7 @@ export type Database = {
           staff_id: string
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           entry_date?: string
@@ -910,6 +931,7 @@ export type Database = {
           stand_number_norm: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -942,6 +964,7 @@ export type Database = {
           total_amount: number | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           advance_amount?: number | null
           challan_number: string
@@ -985,6 +1008,7 @@ export type Database = {
           target_email: string | null
           target_user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           action: string
           changed_at?: string
@@ -1019,6 +1043,7 @@ export type Database = {
           updated_by: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           can_add?: boolean
           can_edit?: boolean
@@ -1062,6 +1087,7 @@ export type Database = {
           updated_at: string | null
           vehicle_id: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           created_at?: string | null
@@ -1102,6 +1128,7 @@ export type Database = {
           vehicle_number: string
           vehicle_type: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean | null
           created_at?: string | null
@@ -1129,7 +1156,10 @@ export type Database = {
     Functions: {
       _inv_apply: {
         Args: {
-          req: Database["public"]["Tables"]["inventory_change_requests"]["Row"]
+          req: Omit<
+            Database["public"]["Tables"]["inventory_change_requests"]["Row"],
+            Database["public"]["Tables"]["inventory_change_requests"]["ComputedFields"]
+          >
         }
         Returns: undefined
       }
