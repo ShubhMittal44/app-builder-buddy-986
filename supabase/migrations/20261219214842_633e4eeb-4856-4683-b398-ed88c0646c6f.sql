@@ -1,0 +1,3 @@
+ALTER POLICY inventory_options_read ON public.inventory_master_options USING (public.has_module_perm((select auth.uid()),'inventory','view'));
+ALTER POLICY inventory_options_add ON public.inventory_master_options WITH CHECK (public.is_admin((select auth.uid())));
+ALTER POLICY inventory_options_edit ON public.inventory_master_options USING (public.is_admin((select auth.uid()))) WITH CHECK (public.is_admin((select auth.uid())));

@@ -589,6 +589,37 @@ export type Database = {
           },
         ]
       }
+      inventory_master_options: {
+        Row: {
+          created_at: string
+          id: string
+          is_active: boolean
+          kind: string
+          label: string
+          option_key: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          kind: string
+          label: string
+          option_key: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          kind?: string
+          label?: string
+          option_key?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       inventory_stand_quantities: {
         Row: {
           created_at: string
@@ -1185,6 +1216,10 @@ export type Database = {
           search_text?: string
           type_filter?: string
         }
+        Returns: Json
+      }
+      admin_stand_inventory_snapshot: {
+        Args: Record<PropertyKey, never>
         Returns: Json
       }
       has_module_perm: {

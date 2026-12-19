@@ -18,3 +18,12 @@
 - [x] Test rules and check public preview; report authenticated verification limitation.
 - [ ] Signed-in assignment, management, and export checks: blocked by external unmanaged Supabase session access.- [x] Inventory change approval: requests table, Admin-only live writes, atomic approve/reject RPCs, Approvals/My Requests UI, transfer stock, import as per-item requests; 8 rule tests pass.
 - [ ] Signed-in approval checks for Admin/Manager/Staff and database dry-run: dry-run declined; external Supabase blocks signed-in checks.
+
+# Inventory enhancements
+- [x] Add Admin-only coherent stand-wise PDF snapshot and printable report.
+- [x] Add continuous individual review with stable queue, fresh pending checks and preserved list position.
+- [x] Add non-destructive Admin master management and enforce hidden choices for new specifications.
+- [x] Preserve URL-backed Inventory navigation, filters and scroll.
+- [x] Run 63 rule tests, fix three independent review findings, and verify browser flows and unsigned access.
+- [ ] Live signed-in inventory verification: user-managed Supabase does not provide a test session; representative browser records used instead.
+- [ ] Publish requested inventory enhancements: awaiting publishing result.

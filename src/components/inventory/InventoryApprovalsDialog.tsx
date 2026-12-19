@@ -1,4 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
+import { useSearchParams, useNavigate } from "react-router-dom";
+import { Input } from "@/components/ui/input";
+import { remainingReview } from "@/utils/inventoryOptions";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
@@ -40,6 +43,15 @@ export function InventoryApprovalsDialog({ open, onOpenChange, reqs, onApplied }
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [conflict, setConflict] = useState<string | null>(null);
+  const [params, setParams] = useSearchParams(); const navigate = useNavigate();
+  const locked = useRef(false); const listRef = useRef<HTMLDivElement>(null); const listScroll = useRef(0);
+  const sequence = useRef<string[]>([]); const positions = useRef<string[]>([]);
+  const reviewId = params.get('review');
+  const tab = params.get('approvalTab') || 'pending'; const search = params.get('approvalSearch') || ''; const sort = params.get('approvalSort') || 'newest';
+  const setParam = (key:string,value:string|null,replace=true) => setParams(prev => {const p=new URLSearchParams(prev);if(value)p.set(key,value);else p.delete(key);return p;},{replace,state:replace?window.history.state?.usr:{inventoryReview:true}});
+  const closeReview = () => {if(locked.current)return;if(window.history.state?.usr?.inventoryReview)navigate(-1);else setParam('review',null);};
+  useEffect(() => { if (!reviewId) {setDetail(null); requestAnimationFrame(()=>{if(listRef.current)listRef.current.scrollTop=listScroll.current;});} else if (reviewId !== 'complete') { const r=reqs.requests.find(r=>r.id===reviewId); if(r){setDetail(r);if(sequence.current.length===0){const rows=filtered(tab==='all'?reqs.requests:reqs.requests.filter(r=>r.status==='pending'));positions.current=rows.filter(x=>x.status==='pending').map(x=>x.id);sequence.current=positions.current.slice(Math.max(0,positions.current.indexOf(r.id)));}} } },[reviewId,reqs.requests]);
+  const filtered = (rows:InventoryChangeRequest[]) => rows.filter(r=>`${r.request_number} ${r.summary} ${r.action_type} ${names[r.requested_by]??''}`.toLowerCase().includes(search.toLowerCase())).sort((a,b)=> (sort==='oldest'?a.created_at.localeCompare(b.created_at):b.created_at.localeCompare(a.created_at)) || a.id.localeCompare(b.id));
 
   useEffect(() => {
     if (!open) return;
@@ -53,21 +65,31 @@ export function InventoryApprovalsDialog({ open, onOpenChange, reqs, onApplied }
   const pending = useMemo(() => reqs.requests.filter(r => r.status === "pending"), [reqs.requests]);
   const mine = useMemo(() => reqs.requests.filter(r => r.requested_by === user?.id), [reqs.requests, user]);
 
-  const openDetail = (r: InventoryChangeRequest) => { setDetail(r); setRejecting(false); setReason(""); setConflict(null); };
-
+  const openDetail = (r: InventoryChangeRequest, rows:InventoryChangeRequest[]) => {
+    listScroll.current=listRef.current?.scrollTop??0;
+    positions.current=rows.filter(r=>r.status==='pending').map(r=>r.id);
+    sequence.current=positions.current.slice(Math.max(0,positions.current.indexOf(r.id)));
+    setDetail(r);setRejecting(false);setReason('');setConflict(null);setParam('review',r.id,false);
+  };
+  const advance = async (id:string) => {
+    const fresh = await reqs.refetch();
+    const next=remainingReview(sequence.current,id,fresh??[]);
+    setRejecting(false);setReason('');setConflict(null);
+    setParam('review',next??'complete');
+    setDetail(next ? fresh.find(r=>r.id===next)??null : null);
+  };
   const decide = async (decision: "approve" | "reject") => {
-    if (!detail) return;
-    setBusy(true); setConflict(null);
-    const err = await reqs.review(detail.id, decision, decision === "reject" ? reason : undefined);
-    setBusy(false);
-    if (err) {
-      setConflict(err);
-      toast({ title: decision === "approve" ? "Cannot approve" : "Cannot reject", description: err, variant: "destructive" });
-      return;
-    }
-    if (decision === "approve") { toast({ title: "Inventory change approved and applied successfully." }); onApplied(); }
-    else toast({ title: "Inventory change request rejected." });
-    setDetail(null);
+    if (!detail || !isAdmin || locked.current || detail.status!=='pending') return;
+    locked.current=true;setBusy(true);setConflict(null);
+    try {
+      const err=await reqs.review(detail.id,decision,decision==='reject'?reason:undefined);
+      if(err){setConflict(err);toast({title:decision==='approve'?'Cannot approve':'Cannot reject',description:err,variant:'destructive'});return;}
+      setDetail({...detail,status:decision==='approve'?'approved':'rejected'});
+      toast({title:decision==='approve'?'Inventory change approved and applied successfully.':'Inventory change request rejected.'});
+      if(decision==='approve')onApplied();
+      await advance(detail.id);
+    } catch(e:any) {setConflict(e.message || 'Unable to refresh the review sequence.');}
+    finally {locked.current=false;setBusy(false);}
   };
 
   const table = (rows: InventoryChangeRequest[], adminView: boolean) => (
@@ -92,7 +114,7 @@ export function InventoryApprovalsDialog({ open, onOpenChange, reqs, onApplied }
             {!adminView && <TableCell className="text-xs">{r.reviewed_by ? `${names[r.reviewed_by] ?? "Admin"} · ${when(r.reviewed_at)}` : "—"}
               {r.rejection_reason && <div className="text-destructive">{r.rejection_reason}</div>}</TableCell>}
             <TableCell className="text-right">
-              <Button size="sm" variant={adminView && r.status === "pending" ? "default" : "outline"} onClick={() => openDetail(r)}>
+              <Button size="sm" variant={adminView && r.status === "pending" ? "default" : "outline"} onClick={() => openDetail(r, rows)}>
                 <Eye className="w-3.5 h-3.5 mr-1" />{adminView && r.status === "pending" ? "Review" : "View"}
               </Button>
             </TableCell>
@@ -105,30 +127,34 @@ export function InventoryApprovalsDialog({ open, onOpenChange, reqs, onApplied }
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-5xl max-h-[90vh] overflow-y-auto">
+        <DialogContent ref={listRef} className="max-w-5xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Inventory Approvals{isAdmin ? ` (${pending.length} Pending)` : ""}</DialogTitle>
             <DialogDescription>
               {isAdmin ? "Review each Manager/Staff change one by one. Live stock changes only after approval." : "Your inventory change requests and their approval status."}
             </DialogDescription>
           </DialogHeader>
+          <Input aria-label="Search approval requests" placeholder="Search requests..." value={search} onChange={e=>setParam('approvalSearch',e.target.value)} />
+          <select aria-label="Approval sort" value={sort} onChange={e=>setParam('approvalSort',e.target.value)}><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select>
           {isAdmin ? (
-            <Tabs defaultValue="pending">
+            <Tabs value={tab} onValueChange={v=>setParam('approvalTab',v)}>
               <TabsList><TabsTrigger value="pending">Pending ({pending.length})</TabsTrigger><TabsTrigger value="all">All Requests</TabsTrigger></TabsList>
-              <TabsContent value="pending">{table(pending, true)}</TabsContent>
-              <TabsContent value="all">{table(reqs.requests, true)}</TabsContent>
+              <TabsContent value="pending">{table(filtered(pending), true)}</TabsContent>
+              <TabsContent value="all">{table(filtered(reqs.requests), true)}</TabsContent>
             </Tabs>
-          ) : table(mine, false)}
+          ) : table(filtered(mine), false)}
         </DialogContent>
       </Dialog>
 
-      <Dialog open={!!detail} onOpenChange={v => { if (!v) setDetail(null); }}>
+      <Dialog open={open && !!reviewId} onOpenChange={v => { if (!v) closeReview(); }}>
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-          {detail && <>
+          {reviewId==='complete' && <><DialogHeader><DialogTitle>Inventory Approval Review</DialogTitle><DialogDescription>All pending requests in this review sequence have been processed.</DialogDescription></DialogHeader><Button onClick={closeReview}>Back to Inventory Approvals</Button></>}
+          {detail && reviewId!=='complete' && <>
             <DialogHeader>
-              <DialogTitle>Request #{detail.request_number} — {REQUEST_ACTION_LABELS[detail.action_type] ?? detail.action_type}</DialogTitle>
+              <DialogTitle>{isAdmin && detail.status==='pending' ? "Inventory Approval Review — " : ""}Request #{detail.request_number} — {REQUEST_ACTION_LABELS[detail.action_type] ?? detail.action_type}</DialogTitle>
               <DialogDescription>{detail.summary}</DialogDescription>
             </DialogHeader>
+            {positions.current.includes(detail.id) && <p className="text-sm text-muted-foreground">Request {positions.current.indexOf(detail.id)+1} of {positions.current.length}</p>}
             <div className="grid grid-cols-2 gap-2 text-sm">
               <div><span className="text-muted-foreground">Requested by:</span> {names[detail.requested_by] ?? "—"} <span className="capitalize text-muted-foreground">({detail.requester_role})</span></div>
               <div><span className="text-muted-foreground">Submitted:</span> {when(detail.created_at)}</div>
@@ -153,6 +179,7 @@ export function InventoryApprovalsDialog({ open, onOpenChange, reqs, onApplied }
               </div>
             )}
             <p className="text-xs text-muted-foreground">Current values are as of submission; approval rechecks the latest stock and blocks the change if it no longer fits.</p>
+            {conflict && detail.status!=='pending' && <Button disabled={busy} onClick={()=>advance(detail.id).catch((e:any)=>setConflict(e.message))}>Load Next Pending Request</Button>}
             {conflict && <p className="text-sm text-destructive rounded-md border border-destructive/40 p-2">{conflict}</p>}
             {isAdmin && detail.status === "pending" && rejecting && (
               <div><Label>Rejection reason (optional)</Label><Textarea value={reason} onChange={e => setReason(e.target.value)} /></div>

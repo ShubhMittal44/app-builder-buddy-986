@@ -21,6 +21,11 @@ import { exportAllInventory, exportGlassTypeInventory, exportActivityLog } from 
 import { ComboboxInput } from "@/components/ui/combobox-input";
 import { ImportInventoryDialog } from "@/components/inventory/ImportInventoryDialog";
 import { InventoryApprovalsDialog } from "@/components/inventory/InventoryApprovalsDialog";
+import { useInventoryNavigation } from "@/hooks/useInventoryNavigation";
+import { useInventoryOptions } from "@/hooks/useInventoryOptions";
+import { selectableOptions, specificationAllowed } from "@/utils/inventoryOptions";
+import { downloadStandInventory } from "@/utils/standInventoryPdf";
+import { InventoryMastersDialog } from "@/components/inventory/InventoryMastersDialog";
 import { useInventoryRequests } from "@/hooks/useInventoryRequests";
 import { toast } from "@/hooks/use-toast";
 import { ArrowLeft, Plus, Pencil, Trash2, FileDown, Search, History, ChevronRight, Layers, Boxes, PackagePlus, PackageMinus, AlertTriangle, Rows3, Upload, ClipboardCheck, ArrowRightLeft } from "lucide-react";
@@ -32,8 +37,7 @@ const UNITS: Unit[] = ["ft", "inch", "mm"];
 const DEFAULT_THICKNESSES = ["3.5 mm", "4 mm", "5 mm", "6 mm", "8 mm", "10 mm", "12 mm", "15 mm", "19 mm"];
 
 // Default length/breadth options always offered in the typeahead.
-const DEFAULT_LENGTHS = ["8", "7", "6", "5", "4", "3"];
-const DEFAULT_BREADTHS = ["4", "3", "2"];
+
 
 // Normalize a value for case/spacing-insensitive comparison.
 const normKey = (s: string) => s.trim().toLowerCase().replace(/\s+/g, "");
@@ -57,7 +61,14 @@ const InventoryManagement = () => {
   const canEditInv = can('inventory', 'edit');
   const inv = useInventory();
   const reqs = useInventoryRequests(inv.refetch);
-  const [showApprovals, setShowApprovals] = useState(false);
+  const nav = useInventoryNavigation(inv.loading);
+  const masters = useInventoryOptions();
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const showApprovals = nav.get('section') === 'approvals';
+  const showMasters = nav.get('section') === 'masters';
+  const setShowApprovals = (v: boolean) => v ? nav.descend({ section: 'approvals' }) : nav.back({ section: null, review: null });
+  const setShowMasters = (v: boolean) => v ? nav.descend({ section: 'masters' }) : nav.back({ section: null });
+  const downloadPdf = async () => { if (!isAdmin || pdfBusy) return; setPdfBusy(true); try { await downloadStandInventory(); } catch(e: any) { toast({ title: 'Cannot download report', description: e.message, variant: 'destructive' }); } finally { setPdfBusy(false); } };
   const [showTransfer, setShowTransfer] = useState(false);
   const saveLabel = isAdmin ? "Save" : "Submit for Approval";
   const {
@@ -65,21 +76,22 @@ const InventoryManagement = () => {
     stands, standById, standQtyByItem, standTotalByItem, standBreakupByVariant, standTotalByVariant,
   } = inv;
 
-  const [view, setView] = useState<View>("types");
-  const [activeTypeId, setActiveTypeId] = useState<string | null>(null);
-  const [activeVariantId, setActiveVariantId] = useState<string | null>(null);
-  const [search, setSearch] = useState("");
+  const view = nav.get('view','types') as View;
+  const activeTypeId = nav.get('type') || null;
+  const activeVariantId = nav.get('variant') || null;
+  const search = nav.get('search');
+  const setSearch = (v: string) => nav.update({ search: v });
 
   // Filters
-  const [unitFilter, setUnitFilter] = useState("");
-  const [companyFilter, setCompanyFilter] = useState("");
-  const [thicknessFilter, setThicknessFilter] = useState("");
+  const unitFilter = nav.get('unit'); const setUnitFilter = (v:string) => nav.update({unit:v});
+  const companyFilter = nav.get('company'); const setCompanyFilter = (v:string) => nav.update({company:v});
+  const thicknessFilter = nav.get('thickness'); const setThicknessFilter = (v:string) => nav.update({thickness:v});
 
   // ---- Activity log ----
-  const [showActivity, setShowActivity] = useState(false);
+  const showActivity = nav.get('section') === 'activity'; const setShowActivity = (v:boolean) => v ? nav.descend({section:'activity'}) : nav.back({section:null});
 
   // ---- Manage stands ----
-  const [showStands, setShowStands] = useState(false);
+  const showStands = nav.get('section') === 'stands'; const setShowStands = (v:boolean) => v ? nav.descend({section:'stands'}) : nav.back({section:null});
 
   // ---- Import inventory ----
   const [showImport, setShowImport] = useState(false);
@@ -139,14 +151,10 @@ const InventoryManagement = () => {
     () => [...new Set(variants.map(v => (v.color ?? "").trim()).filter(Boolean))],
     [variants]
   );
-  const lengthOptions = useMemo(
-    () => [...new Set([...DEFAULT_LENGTHS, ...stockItems.map(i => String(i.length))])],
-    [stockItems]
-  );
-  const breadthOptions = useMemo(
-    () => [...new Set([...DEFAULT_BREADTHS, ...stockItems.map(i => String(i.breadth))])],
-    [stockItems]
-  );
+  const lengthOptions = selectableOptions(masters.options, 'length', editItem ? String(editItem.length) : undefined);
+  const breadthOptions = selectableOptions(masters.options, 'breadth', editItem ? String(editItem.breadth) : undefined);
+  const unitOptions = selectableOptions(masters.options, 'unit', editItem?.unit);
+  const validSpecification = specificationAllowed(masters.options, { length: Number(iLength), breadth: Number(iBreadth), unit: iUnit }, editItem ?? undefined);
 
   const q = search.trim().toLowerCase();
 
@@ -200,10 +208,10 @@ const InventoryManagement = () => {
   }, [stockItems, activeVariantId, unitFilter, q]);
 
   // ---- Navigation ----
-  const openType = (id: string) => { setActiveTypeId(id); setView("type"); setSearch(""); };
-  const openVariant = (id: string) => { setActiveVariantId(id); setView("variant"); setSearch(""); };
-  const backToTypes = () => { setView("types"); setActiveTypeId(null); setActiveVariantId(null); };
-  const backToType = () => { setView("type"); setActiveVariantId(null); };
+  const openType = (id: string) => nav.descend({ view: 'type', type: id, variant: null, search: null });
+  const openVariant = (id: string) => nav.descend({ view: 'variant', variant: id, search: null });
+  const backToTypes = () => nav.back({ view: null, type: null, variant: null });
+  const backToType = () => nav.back({ view: 'type', variant: null });
 
   // ---- Glass type handlers ----
   const openAddType = () => { setEditType(null); setTName(""); setTNotes(""); setTypeDialog(true); };
@@ -243,7 +251,7 @@ const InventoryManagement = () => {
   const openAddItem = () => { setEditItem(null); setILength(""); setIBreadth(""); setIUnit("mm"); setISheets(""); setIComment(""); setItemDialog(true); };
   const openEditItem = (i: GlassStockItem) => { setEditItem(i); setILength(String(i.length)); setIBreadth(String(i.breadth)); setIUnit(i.unit); setISheets(String(i.number_of_sheets)); setIComment(i.comment ?? ""); setItemDialog(true); };
   const saveItem = async () => {
-    if (!iLength || !iBreadth || !activeVariantId) return;
+    if (!iLength || !iBreadth || !activeVariantId || !validSpecification || masters.isLoading || masters.isError) return;
     const payload = {
       length: Number(iLength), breadth: Number(iBreadth), unit: iUnit,
       number_of_sheets: Number(iSheets) || 0, comment: iComment.trim() || null,
@@ -270,7 +278,7 @@ const InventoryManagement = () => {
             <Link to="/"><ArrowLeft className="w-5 h-5" /></Link>
           </Button>
           <h1 className="text-lg md:text-2xl font-bold text-primary">Inventory Management</h1>
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex flex-wrap items-center gap-2">
             {canAddInv && canEditInv && (
               <Button variant="outline" size="sm" onClick={() => setShowImport(true)}>
                 <Upload className="w-4 h-4 md:mr-1" />
@@ -327,21 +335,23 @@ const InventoryManagement = () => {
             />
           </div>
           <div className="flex flex-wrap gap-2">
-            <select value={thicknessFilter} onChange={e => setThicknessFilter(e.target.value)} className="h-9 rounded-md border border-input bg-background px-2 text-sm">
+            <select aria-label="Thickness filter" value={thicknessFilter} onChange={e => setThicknessFilter(e.target.value)} className="h-9 rounded-md border border-input bg-background px-2 text-sm">
               <option value="">All Thickness</option>
               {thicknesses.map(t => <option key={t} value={t}>{t}</option>)}
             </select>
-            <select value={companyFilter} onChange={e => setCompanyFilter(e.target.value)} className="h-9 rounded-md border border-input bg-background px-2 text-sm">
+            <select aria-label="Company filter" value={companyFilter} onChange={e => setCompanyFilter(e.target.value)} className="h-9 rounded-md border border-input bg-background px-2 text-sm">
               <option value="">All Company</option>
               {companies.map(c => <option key={c} value={c}>{c}</option>)}
             </select>
-            <select value={unitFilter} onChange={e => setUnitFilter(e.target.value)} className="h-9 rounded-md border border-input bg-background px-2 text-sm">
+            <select aria-label="Unit filter" value={unitFilter} onChange={e => setUnitFilter(e.target.value)} className="h-9 rounded-md border border-input bg-background px-2 text-sm">
               <option value="">All Units</option>
               {UNITS.map(u => <option key={u} value={u}>{u}</option>)}
             </select>
+            <Button variant="ghost" onClick={() => nav.update({search:null,unit:null,company:null,thickness:null})}>Clear Filters</Button>
           </div>
         </div>
 
+        {isAdmin && <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={downloadPdf} disabled={pdfBusy}>{pdfBusy ? 'Generating PDF...' : 'Download Stand-wise PDF'}</Button><Button variant="outline" onClick={() => setShowMasters(true)}>Manage Inventory Masters</Button></div>}
         {/* Stock adjustment actions */}
         {canAddInv || canEditInv ? (
           <div className="flex flex-wrap items-center gap-2">
@@ -399,7 +409,7 @@ const InventoryManagement = () => {
                         <TableCell className="text-right font-semibold">{sheetsByType[t.id] ?? 0}</TableCell>
                         <TableCell className="text-muted-foreground text-sm max-w-[200px] truncate">{t.notes}</TableCell>
                         <TableCell className="text-right" onClick={e => e.stopPropagation()}>
-                          <Button variant="ghost" size="icon" onClick={() => openType(t.id)}><ChevronRight className="w-4 h-4" /></Button>
+                          <Button variant="ghost" size="icon" aria-label={`View ${t.glass_type_name}`} onClick={() => openType(t.id)}><ChevronRight className="w-4 h-4" /></Button>
                           {canEditInv && <Button variant="ghost" size="icon" onClick={() => openEditType(t)}><Pencil className="w-4 h-4" /></Button>}
                           {isAdmin && <Button variant="ghost" size="icon" onClick={() => setDeleteTypeId(t.id)}><Trash2 className="w-4 h-4 text-destructive" /></Button>}
                         </TableCell>
@@ -485,7 +495,7 @@ const InventoryManagement = () => {
                         </TableCell>
                         <TableCell className="text-muted-foreground text-sm max-w-[200px] truncate">{v.notes}</TableCell>
                         <TableCell className="text-right" onClick={e => e.stopPropagation()}>
-                          <Button variant="ghost" size="icon" onClick={() => openVariant(v.id)}><ChevronRight className="w-4 h-4" /></Button>
+                          <Button variant="ghost" size="icon" aria-label={`View sizes for ${variantLabel(v)}`} onClick={() => openVariant(v.id)}><ChevronRight className="w-4 h-4" /></Button>
                           {canEditInv && <Button variant="ghost" size="icon" onClick={() => openEditVariant(v)}><Pencil className="w-4 h-4" /></Button>}
                           {isAdmin && <Button variant="ghost" size="icon" onClick={() => setDeleteVariantId(v.id)}><Trash2 className="w-4 h-4 text-destructive" /></Button>}
                         </TableCell>
@@ -655,6 +665,7 @@ const InventoryManagement = () => {
       <Dialog open={itemDialog} onOpenChange={setItemDialog}>
         <DialogContent>
           <DialogHeader><DialogTitle>{editItem ? "Edit Size / Sheets" : "Add Size / Sheets"}</DialogTitle></DialogHeader>
+          <select aria-label="Active sheet sizes" value="" onChange={e=>{if(!e.target.value)return;const [l,b,u]=e.target.value.split('|');setILength(l);setIBreadth(b);setIUnit(u as Unit);}} className="h-10 rounded-md border border-input bg-background px-3 text-sm"><option value="">Choose an active sheet size (optional)</option>{masters.options.filter(o=>o.kind==='size'&&o.is_active).filter(o=>{const [l,b,u]=o.option_key.split('|');return specificationAllowed(masters.options,{length:Number(l),breadth:Number(b),unit:u});}).map(o=><option key={o.id} value={o.option_key}>{o.label}</option>)}</select>
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-3">
               <div><Label>Length *</Label><ComboboxInput value={iLength} onChange={setILength} options={lengthOptions} placeholder="e.g. 8" /></div>
@@ -664,7 +675,7 @@ const InventoryManagement = () => {
               <div>
                 <Label>Unit</Label>
                 <select value={iUnit} onChange={e => setIUnit(e.target.value as Unit)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
-                  {UNITS.map(u => <option key={u} value={u}>{u}</option>)}
+                  {unitOptions.map(u => <option key={u} value={u}>{u}</option>)}
                 </select>
               </div>
               <div><Label>Number of Sheets</Label><Input type="number" inputMode="numeric" value={iSheets} onChange={e => setISheets(e.target.value)} /></div>
@@ -673,7 +684,8 @@ const InventoryManagement = () => {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setItemDialog(false)}>Cancel</Button>
-            <Button onClick={saveItem} disabled={!iLength || !iBreadth}>{saveLabel}</Button>
+            {!validSpecification && <p role="alert" className="text-sm text-destructive">This specification is inactive for new selection. Keep the saved size or choose an active option.</p>}
+            <Button onClick={saveItem} disabled={!iLength || !iBreadth || !validSpecification || masters.isLoading || masters.isError}>{saveLabel}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -685,6 +697,8 @@ const InventoryManagement = () => {
       <StockAdjustDialog open={stockDialog} onOpenChange={setStockDialog} mode={stockMode} inv={inv} />
       <TransferStockDialog open={showTransfer} onOpenChange={setShowTransfer} inv={inv} />
       <InventoryApprovalsDialog open={showApprovals} onOpenChange={setShowApprovals} reqs={reqs} onApplied={inv.refetch} />
+
+      {isAdmin && <InventoryMastersDialog open={showMasters} onOpenChange={setShowMasters} />}
 
       {/* ====== Manage Stands ====== */}
       <ManageStandsDialog open={showStands} onOpenChange={setShowStands} inv={inv} />

@@ -1,0 +1,24 @@
+CREATE TABLE public.inventory_master_options (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), kind text NOT NULL, option_key text NOT NULL, label text NOT NULL, is_active boolean NOT NULL DEFAULT true, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(), UNIQUE(kind,option_key));
+GRANT SELECT,INSERT,UPDATE ON public.inventory_master_options TO authenticated;
+GRANT ALL ON public.inventory_master_options TO service_role;
+ALTER TABLE public.inventory_master_options ENABLE ROW LEVEL SECURITY;
+CREATE POLICY inventory_options_read ON public.inventory_master_options FOR SELECT TO authenticated USING (public.has_module_perm(auth.uid(),'inventory','view'));
+CREATE POLICY inventory_options_add ON public.inventory_master_options FOR INSERT TO authenticated WITH CHECK (public.is_admin(auth.uid()));
+CREATE POLICY inventory_options_edit ON public.inventory_master_options FOR UPDATE TO authenticated USING (public.is_admin(auth.uid())) WITH CHECK (public.is_admin(auth.uid()));
+CREATE FUNCTION public.validate_inventory_master_option() RETURNS trigger LANGUAGE plpgsql SET search_path=public AS $$ BEGIN IF NEW.kind NOT IN ('length','breadth','unit','size') OR btrim(NEW.option_key)='' OR btrim(NEW.label)='' THEN RAISE EXCEPTION 'Invalid inventory option'; END IF; IF TG_OP='UPDATE' AND (NEW.kind<>OLD.kind OR NEW.option_key<>OLD.option_key) THEN RAISE EXCEPTION 'Option identity cannot be changed; add a new option instead'; END IF; NEW.updated_at=now(); RETURN NEW; END $$;
+CREATE TRIGGER validate_inventory_master_option BEFORE INSERT OR UPDATE ON public.inventory_master_options FOR EACH ROW EXECUTE FUNCTION public.validate_inventory_master_option();
+INSERT INTO public.inventory_master_options(kind,option_key,label)
+SELECT 'length',v,v FROM unnest(ARRAY['8','7','6','5','4','3']) v UNION SELECT 'breadth',v,v FROM unnest(ARRAY['4','3','2']) v UNION SELECT 'unit',v,v FROM unnest(ARRAY['ft','inch','mm']) v UNION SELECT 'length',trim_scale(length)::text,trim_scale(length)::text FROM public.glass_stock_items UNION SELECT 'breadth',trim_scale(breadth)::text,trim_scale(breadth)::text FROM public.glass_stock_items UNION SELECT 'unit',unit,unit FROM public.glass_stock_items UNION SELECT 'size',trim_scale(length)::text||'|'||trim_scale(breadth)::text||'|'||unit,trim_scale(length)::text||' x '||trim_scale(breadth)::text||' '||unit FROM public.glass_stock_items;
+CREATE FUNCTION public.validate_inventory_spec_options() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$ BEGIN
+IF TG_OP='UPDATE' THEN IF NEW.length IS NOT DISTINCT FROM OLD.length AND NEW.breadth IS NOT DISTINCT FROM OLD.breadth AND NEW.unit IS NOT DISTINCT FROM OLD.unit THEN RETURN NEW; END IF; END IF;
+IF EXISTS (SELECT 1 FROM public.inventory_master_options o WHERE NOT o.is_active AND ((o.kind='length' AND o.option_key=trim_scale(NEW.length)::text) OR (o.kind='breadth' AND o.option_key=trim_scale(NEW.breadth)::text) OR (o.kind='unit' AND o.option_key=NEW.unit) OR (o.kind='size' AND o.option_key=trim_scale(NEW.length)::text||'|'||trim_scale(NEW.breadth)::text||'|'||NEW.unit))) THEN RAISE EXCEPTION 'This specification is inactive for new selection. Existing stock can still be managed.'; END IF;
+RETURN NEW; END $$;
+CREATE TRIGGER validate_inventory_spec_options BEFORE INSERT OR UPDATE ON public.glass_stock_items FOR EACH ROW EXECUTE FUNCTION public.validate_inventory_spec_options();
+CREATE FUNCTION public.admin_stand_inventory_snapshot() RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path=public AS $$ DECLARE result jsonb; BEGIN
+IF NOT public.is_admin(auth.uid()) THEN RAISE EXCEPTION 'Admin access required' USING ERRCODE='42501'; END IF;
+SELECT jsonb_build_object('generated_at',now(),'stands',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',s.id,'stand_number',s.stand_number,'is_active',s.is_active) ORDER BY s.id) FROM public.stands s),'[]'::jsonb),'rows',COALESCE((SELECT jsonb_agg(jsonb_build_object('stand_id',q.stand_id,'company',v.company_purchased,'glass_type',t.glass_type_name,'thickness',v.thickness,'color',v.color,'length',i.length,'breadth',i.breadth,'unit',i.unit,'quantity',q.quantity) ORDER BY q.id) FROM public.inventory_stand_quantities q JOIN public.glass_stock_items i ON i.id=q.inventory_id JOIN public.glass_variants v ON v.id=i.glass_variant_id JOIN public.glass_types t ON t.id=v.glass_type_id WHERE q.quantity>0),'[]'::jsonb)) INTO result;
+RETURN result; END $$;
+REVOKE ALL ON FUNCTION public.admin_stand_inventory_snapshot() FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.admin_stand_inventory_snapshot() TO authenticated;
+REVOKE ALL ON FUNCTION public.validate_inventory_spec_options() FROM PUBLIC,anon,authenticated;
+REVOKE ALL ON FUNCTION public.validate_inventory_master_option() FROM PUBLIC,anon,authenticated;

@@ -1,0 +1,5 @@
+CREATE FUNCTION public.register_inventory_spec_options() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$ BEGIN
+INSERT INTO public.inventory_master_options(kind,option_key,label) VALUES ('length',trim_scale(NEW.length)::text,trim_scale(NEW.length)::text),('breadth',trim_scale(NEW.breadth)::text,trim_scale(NEW.breadth)::text),('unit',NEW.unit,NEW.unit),('size',trim_scale(NEW.length)::text||'|'||trim_scale(NEW.breadth)::text||'|'||NEW.unit,trim_scale(NEW.length)::text||' x '||trim_scale(NEW.breadth)::text||' '||NEW.unit) ON CONFLICT(kind,option_key) DO NOTHING;
+RETURN NEW; END $$;
+REVOKE ALL ON FUNCTION public.register_inventory_spec_options() FROM PUBLIC,anon,authenticated;
+CREATE TRIGGER register_inventory_spec_options AFTER INSERT OR UPDATE OF length,breadth,unit ON public.glass_stock_items FOR EACH ROW EXECUTE FUNCTION public.register_inventory_spec_options();

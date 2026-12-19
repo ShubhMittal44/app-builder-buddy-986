@@ -28,23 +28,29 @@ export function useInventoryRequests(onApplied?: () => void) {
   const [loading, setLoading] = useState(true);
 
   const fetch = useCallback(async () => {
-    if (!user) return;
-    const { data } = await supabase.from('inventory_change_requests' as any)
-      .select('*').order('created_at', { ascending: false }).limit(500);
-    setRequests(((data as any) ?? []) as InventoryChangeRequest[]);
-    setLoading(false);
+    if (!user) { setRequests([]); setLoading(false); return []; }
+    const rows: InventoryChangeRequest[] = [];
+    for (let offset = 0; ; offset += 1000) {
+      const { data, error } = await supabase.from('inventory_change_requests' as any)
+        .select('*').order('created_at', { ascending: false }).order('id').range(offset,offset+999);
+      if (error) { setLoading(false); throw error; }
+      rows.push(...((data ?? []) as unknown as InventoryChangeRequest[]));
+      if ((data ?? []).length < 1000) break;
+    }
+    setRequests(rows); setLoading(false); return rows;
   }, [user]);
 
-  useEffect(() => { fetch(); }, [fetch]);
+  useEffect(() => { fetch().catch(() => {}); }, [fetch]);
 
   useEffect(() => {
     if (!user) return;
     const channel = supabase
       .channel(`inv-requests-${Math.random().toString(36).slice(2)}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'inventory_change_requests' }, (payload: any) => {
-        fetch();
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'inventory_change_requests' }, (payload: any) => {
+        fetch().catch(() => {});
         if (payload.new?.status === 'approved' && payload.old?.status !== 'approved') onApplied?.();
       })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'inventory_change_requests' }, () => { fetch().catch(() => {}); })
       .subscribe();
     return () => { supabase.removeChannel(channel); };
   }, [user, fetch, onApplied]);
@@ -53,7 +59,6 @@ export function useInventoryRequests(onApplied?: () => void) {
     const { error } = await supabase.rpc('review_inventory_change_request' as any, {
       p_request_id: id, p_decision: decision, p_reason: reason ?? null,
     } as any);
-    await fetch();
     return error ? error.message : null;
   };
 

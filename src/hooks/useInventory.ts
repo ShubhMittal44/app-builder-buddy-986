@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from '@/hooks/use-toast';
+import { fetchInventoryPages } from '@/utils/fetchInventoryPages';
+import { specificationAllowed } from '@/utils/inventoryOptions';
 import { useAuth } from '@/contexts/AuthContext';
 import {
   type ChangeRequestDraft, updateRequest, insertRequest, adjustRequest, transferRequest, breakupRequest, importRequests,
@@ -135,13 +137,12 @@ export function useInventory() {
   const [loading, setLoading] = useState(true);
 
   const fetchAll = useCallback(async () => {
-    setLoading(true);
     const [typesRes, variantsRes, itemsRes, standsRes, sqRes] = await Promise.all([
-      supabase.from('glass_types' as any).select('*').order('glass_type_name'),
-      supabase.from('glass_variants' as any).select('*').order('created_at'),
-      supabase.from('glass_stock_items' as any).select('*').order('created_at'),
-      supabase.from('stands' as any).select('*').order('stand_number'),
-      supabase.from('inventory_stand_quantities' as any).select('*'),
+      fetchInventoryPages('glass_types', 'glass_type_name'),
+      fetchInventoryPages('glass_variants', 'created_at'),
+      fetchInventoryPages('glass_stock_items', 'created_at'),
+      fetchInventoryPages('stands', 'stand_number'),
+      fetchInventoryPages('inventory_stand_quantities'),
     ]);
     if (typesRes.error) toast({ title: 'Error', description: typesRes.error.message, variant: 'destructive' });
     else setGlassTypes((typesRes.data as any) ?? []);
@@ -413,8 +414,14 @@ export function useInventory() {
     await fetchAll(); return true;
   };
 
+  const permittedSpecification = async (size: {length:number;breadth:number;unit:string}, original?:GlassStockItem) => {
+    const result=await fetchInventoryPages('inventory_master_options');
+    if(result.error || !specificationAllowed(result.data ?? [],size,original)){toast({title:'Specification unavailable',description:result.error?.message || 'This specification is inactive for new selection. Existing stock remains valid.',variant:'destructive'});return false;}
+    return true;
+  };
   // ---- Stock item CRUD ----
   const createStockItem = async (payload: { glass_variant_id: string; length: number; breadth: number; unit: Unit; number_of_sheets: number; comment: string | null }) => {
+    if (!await permittedSpecification(payload)) return false;
     const variant = variants.find(v => v.id === payload.glass_variant_id);
     if (!isAdmin) return submitted(insertRequest('glass_stock_items', 'add_stock_item',
       `Add size ${payload.length}×${payload.breadth} ${payload.unit} (${payload.number_of_sheets} sheets) · ${variant ? `${variant.thickness} ${variant.company_purchased}` : ''}`,
@@ -428,6 +435,7 @@ export function useInventory() {
 
   const updateStockItem = async (id: string, payload: { length: number; breadth: number; unit: Unit; number_of_sheets: number; comment: string | null }) => {
     const before = stockItems.find(i => i.id === id);
+    if (!await permittedSpecification(payload, before)) return false;
     const variant = variants.find(v => v.id === before?.glass_variant_id);
     if (!isAdmin) return before ? submitted(updateRequest('glass_stock_items', 'edit_stock_item',
       `Edit size ${before.length}×${before.breadth} ${before.unit} · ${variant ? `${variant.thickness} ${variant.company_purchased}` : ''}`, before as any, payload,
@@ -535,6 +543,14 @@ export function useInventory() {
   ): Promise<{ ok: boolean; created: number; updated: number; standsCreated: number; error?: string }> => {
     const norm = (s: string) => (s ?? '').trim().toLowerCase().replace(/\s+/g, '');
     let created = 0, updated = 0, standsCreated = 0;
+    const optionResult=await fetchInventoryPages('inventory_master_options');
+    if(optionResult.error)return {ok:false,created,updated,standsCreated,error:optionResult.error.message};
+    for(const it of items){
+      const type=glassTypes.find(t=>norm(t.glass_type_name)===norm(it.glassType));
+      const variant=variants.find(v=>v.glass_type_id===type?.id&&norm(v.thickness)===norm(it.thickness)&&norm(v.company_purchased)===norm(it.company)&&norm(v.color??'')===norm(it.color));
+      const original=stockItems.find(i=>i.glass_variant_id===variant?.id&&Number(i.length)===it.size.length&&Number(i.breadth)===it.size.breadth&&i.unit===it.size.unit);
+      if(!specificationAllowed(optionResult.data??[],it.size,original))return {ok:false,created,updated,standsCreated,error:`Inactive new specification: ${it.size.length} x ${it.size.breadth} ${it.size.unit}`};
+    }
     if (!isAdmin) {
       let sent = 0;
       for (const d of importRequests(items, opts)) { if (await submitInventoryRequest(d)) sent++; else break; }
