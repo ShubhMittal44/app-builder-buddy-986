@@ -26,4 +26,4 @@
 - [x] Preserve URL-backed Inventory navigation, filters and scroll.
 - [x] Run 63 rule tests, fix three independent review findings, and verify browser flows and unsigned access.
 - [ ] Live signed-in inventory verification: user-managed Supabase does not provide a test session; representative browser records used instead.
-- [ ] Publish requested inventory enhancements: awaiting publishing result.
+- [ ] Publish inventory enhancements: publishing was declined; preview changes are saved and non-destructive Supabase configuration is already applied.
