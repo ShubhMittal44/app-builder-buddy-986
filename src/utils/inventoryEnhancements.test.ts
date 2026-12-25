@@ -15,6 +15,21 @@ describe('individual remaining review order',()=>{
  test('starting second continues below it, skipping handled requests',()=>expect(remainingReview(['2','3','4'],'2',pending)).toBe('4'));
  test('end does not wrap back to first pending',()=>expect(remainingReview(['2','3','4'],'4',pending)).toBeNull());
  test('unknown current never restarts queue',()=>expect(remainingReview(['2'],'x',pending)).toBeNull());
+ test('five requests advance from second through approved and rejected decisions',()=>{
+  const rows=Array.from({length:5},(_,i)=>({id:String(i+1),status:'pending'}));
+  const sequence=['2','3','4','5'];
+  rows[1].status='approved';expect(remainingReview(sequence,'2',rows)).toBe('3');
+  rows[2].status='rejected';expect(remainingReview(sequence,'3',rows)).toBe('4');
+  rows[3].status='approved';expect(remainingReview(sequence,'4',rows)).toBe('5');
+  rows[4].status='approved';expect(remainingReview(sequence,'5',rows)).toBeNull();
+ });
+ test('seventh of ten continues in captured order after refresh reorders rows',()=>{
+  const rows=Array.from({length:10},(_,i)=>({id:String(i+1),status:'pending'})).reverse();
+  expect(remainingReview(['7','8','9','10'],'7',rows)).toBe('8');
+ });
+ test('filtered queue excludes newly arrived or earlier pending requests',()=>{
+  expect(remainingReview(['7','9'],'7',[{id:'1',status:'pending'},{id:'8',status:'pending'},{id:'9',status:'pending'}])).toBe('9');
+ });
 });
 const snapshot:StandSnapshot={generated_at:'2026-12-19T21:46:00Z',stands:[{id:'10',stand_number:'10',is_active:false},{id:'2',stand_number:'2',is_active:true},{id:'1',stand_number:'1',is_active:true}],rows:[{stand_id:'2',company:'Gold Plus',glass_type:'Mirror',thickness:'8 mm',color:'Grey',length:6,breadth:8,unit:'ft',quantity:12},{stand_id:'2',company:'AIS',glass_type:'Plain',thickness:'5 mm',color:'Clear',length:8,breadth:12,unit:'ft',quantity:20},{stand_id:'2',company:'AIS',glass_type:'Plain',thickness:'5 mm',color:'Clear',length:8,breadth:12,unit:'ft',quantity:5}]};
 describe('stand-wise report',()=>{

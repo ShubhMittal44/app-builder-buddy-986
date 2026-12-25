@@ -27,3 +27,8 @@
 - [x] Run 63 rule tests, fix three independent review findings, and verify browser flows and unsigned access.
 - [ ] Live signed-in inventory verification: user-managed Supabase does not provide a test session; representative browser records used instead.
 - [ ] Publish inventory enhancements: publishing was declined; preview changes are saved and non-destructive Supabase configuration is already applied.
+
+# Continuous approval popup fix
+- [x] Keep one mounted popup and isolate successful decisions from background list refreshes.
+- [x] Verify the same mounted popup across middle-start and sequential approve/reject, conflicts, skipped handled requests, completion, remarks, reopened sessions and preserved list filters/tab/sort/scroll using sample browser requests; 26 request/queue tests pass.
+- [ ] Live signed-in verification: requires an Admin session on the user-managed service; isolated sample requests are used for browser checks.
